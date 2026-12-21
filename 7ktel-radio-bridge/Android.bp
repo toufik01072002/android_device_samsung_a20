@@ -1,0 +1,9 @@
+android_app {
+    name: "7KtelRadioBridge",
+    manifest: "AndroidManifest.xml",
+    srcs: ["src/**/*.java"],
+    privileged: true,
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+}
