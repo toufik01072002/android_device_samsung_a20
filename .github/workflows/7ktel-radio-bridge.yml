@@ -1,0 +1,62 @@
+name: 7Ktel A20 device-tree integration
+
+on:
+  push:
+    branches: [android-11]
+    paths:
+      - '7ktel_radio_bridge.mk'
+      - '7ktel-radio-bridge/**'
+      - 'device.mk'
+      - '.github/workflows/7ktel-radio-bridge.yml'
+  pull_request:
+    paths:
+      - '7ktel_radio_bridge.mk'
+      - '7ktel-radio-bridge/**'
+      - 'device.mk'
+      - '.github/workflows/7ktel-radio-bridge.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Android module and product fragment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f 7ktel-radio-bridge/Android.bp
+          test -f 7ktel-radio-bridge/AndroidManifest.xml
+          test -f 7ktel-radio-bridge/default-permissions-7ktel.xml
+          grep -q 'name: "7KtelRadioBridge"' 7ktel-radio-bridge/Android.bp
+          grep -q 'PRODUCT_PACKAGES += 7KtelRadioBridge' 7ktel_radio_bridge.mk
+          grep -q 'default-permissions-7ktel.xml:' 7ktel_radio_bridge.mk
+          grep -q 'inherit-product, device/samsung/a20/7ktel_radio_bridge.mk' 7ktel-radio-bridge/README.md
+      - name: Ensure recovery product does not install the Android bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -q '7ktel_radio_bridge.mk\|7KtelRadioBridge' device.mk AndroidProducts.mk; then
+            echo "The Android framework bridge must not be included in recovery products."
+            exit 1
+          fi
+      - name: Validate default permission XML
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse("7ktel-radio-bridge/default-permissions-7ktel.xml").getroot()
+          assert root.tag == "exceptions", root.tag
+          android = "{http://schemas.android.com/apk/res/android}"
+          found = False
+          for app in root.findall("exception"):
+              if app.get(android + "package") != "org.sevenktel.radiobridge":
+                  continue
+              for permission in app.findall("permission"):
+                  if permission.get(android + "name") == "android.permission.READ_PHONE_STATE" and permission.get(android + "fixed") == "true":
+                      found = True
+          assert found, "Missing fixed READ_PHONE_STATE grant"
+          print("Default permission XML: OK")
+          PY
